@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>연구자형 기체 탐구 실험실</title>
+    <style>
+        :root {
+            --primary: #002D52;
+            --accent: #00A693;
+            --danger: #e74c3c;
+            --bg: #f8f9fa;
+        }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        
+        .lab-header { text-align: center; margin-bottom: 20px; }
+        .lab-header h1 { color: var(--primary); margin-bottom: 5px; }
+        
+        .main-layout { display: grid; grid-template-columns: 1fr 350px; gap: 20px; max-width: 1100px; width: 100%; }
+        
+        /* 실험 공간 */
+        .simulation-container { background: #2c3e50; border-radius: 15px; position: relative; height: 500px; border: 8px solid #bdc3c7; overflow: hidden; box-shadow: inset 0 0 50px rgba(0,0,0,0.5); }
+        .piston { position: absolute; width: 100%; height: 30px; background: linear-gradient(to bottom, #95a5a6, #7f8c8d); border-bottom: 4px solid #34495e; z-index: 10; transition: top 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .gauge-p { position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,0.7); color: #00ff00; padding: 10px; border-radius: 5px; font-family: 'Courier New', monospace; z-index: 11; border: 1px solid #00ff00; }
+
+        /* 컨트롤러 */
+        .control-panel { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); display: flex; flex-direction: column; gap: 20px; }
+        .control-group { border-bottom: 1px solid #eee; padding-bottom: 15px; }
+        .control-group:last-child { border: none; }
+        label { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 10px; color: var(--primary); }
+        .lock-btn { font-size: 0.8rem; cursor: pointer; padding: 2px 8px; border-radius: 10px; border: 1px solid #ccc; background: #eee; }
+        .lock-btn.active { background: var(--danger); color: white; border-color: var(--danger); }
+        
+        input[type="range"] { width: 100%; accent-color: var(--accent); }
+        
+        .data-log { width: 100%; max-width: 1100px; margin-top: 20px; background: white; border-radius: 15px; padding: 20px; box-shadow: 0 5px 15px rgba(0,0,0,0.05); }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { border-bottom: 1px solid #eee; padding: 12px; text-align: center; }
+        th { background: var(--primary); color: white; }
+
+        .btn-group { display: flex; gap: 10px; }
+        button { flex: 1; padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .btn-record { background: var(--accent); color: white; }
+        .btn-reset { background: #95a5a6; color: white; }
+        button:hover { opacity: 0.8; transform: translateY(-2px); }
+
+        .particle { position: absolute; border-radius: 50%; background: radial-gradient(circle, #00ffcc, #00A693); box-shadow: 0 0 5px var(--accent); pointer-events: none; }
+        .collision-flash { position: absolute; width: 15px; height: 15px; background: rgba(255,255,255,0.5); border-radius: 50%; transform: scale(0); animation: flash 0.2s; }
+        @keyframes flash { from { transform: scale(0); opacity: 1; } to { transform: scale(2); opacity: 0; } }
+    </style>
+</head>
+<body>
+
+<div class="lab-header">
+    <h1>🔬 가상 기체 연구소 (Virtual Gas Lab)</h1>
+    <p>변인을 통제하고 기체의 법칙을 스스로 발견해보세요.</p>
+</div>
+
+<div class="main-layout">
+    <div class="simulation-container" id="simBox">
+        <div class="gauge-p">실시간 압력: <span id="pDisplay">1.00</span> atm</div>
+        <div class="piston" id="piston"></div>
+    </div>
+
+    <div class="control-panel">
+        <div class="control-group">
+            <label>몰수 (n: 입자 수) <span id="nVal">50</span></label>
+            <input type="range" id="nSlider" min="20" max="150" value="50">
+        </div>
+
+        <div class="control-group">
+            <label>온도 (T: 절대온도) <span id="tVal">300</span> K</label>
+            <input type="range" id="tSlider" min="100" max="600" value="300">
+        </div>
+
+        <div class="control-group">
+            <label>압력 (P: 외부압력) <button class="lock-btn" id="lockP">Lock</button></label>
+            <input type="range" id="pSlider" min="0.5" max="4.0" step="0.1" value="1.0">
+            <p style="font-size: 0.75rem; color: #666; margin-top:5px;">* Lock 시 온도/입자 수에 따라 부피가 자동 조절됩니다.</p>
+        </div>
+
+        <div class="btn-group">
+            <button class="btn-record" onclick="recordData()">실험 데이터 기록</button>
+            <button class="btn-reset" onclick="resetLab()">초기화</button>
+        </div>
+    </div>
+</div>
+
+<div class="data-log">
+    <h3>📊 실험 데이터 로그</h3>
+    <table id="dataTable">
+        <thead>
+            <tr>
+                <th>실험 번호</th>
+                <th>압력(P)</th>
+                <th>부피(V)</th>
+                <th>몰수(n)</th>
+                <th>온도(T)</th>
+                <th>P × V / nT (R값 확인)</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</div>
+
+<script>
+    const simBox = document.getElementById('simBox');
+    const piston = document.getElementById('piston');
+    const nSlider = document.getElementById('nSlider');
+    const tSlider = document.getElementById('tSlider');
+    const pSlider = document.getElementById('pSlider');
+    const pDisplay = document.getElementById('pDisplay');
+    const lockPBtn = document.getElementById('lockP');
+
+    let isPLocked = false;
+    let particles = [];
+    const R = 0.082;
+    let expCount = 0;
+
+    lockPBtn.onclick = () => {
+        isPLocked = !isPLocked;
+        lockPBtn.classList.toggle('active');
+        lockPBtn.innerText = isPLocked ? "Unlock" : "Lock";
+        pSlider.disabled = isPLocked;
+    };
+
+    function update() {
+        let n = parseFloat(nSlider.value);
+        let T = parseFloat(tSlider.value);
+        let P = parseFloat(pSlider.value);
+        
+        document.getElementById('nVal').innerText = n;
+        document.getElementById('tVal').innerText = T;
+        pDisplay.innerText = P.toFixed(2);
+
+        // V = nRT / P
+        let V = (n * R * T) / P;
+        let displayHeight = Math.min(V * 1.5, 450); 
+        piston.style.top = (500 - displayHeight - 30) + 'px';
+
+        syncParticles(n);
+        updateSpeeds(T);
+    }
+
+    function syncParticles(count) {
+        while(particles.length < count) {
+            const el = document.createElement('div');
+            el.className = 'particle';
+            const size = Math.random() * 6 + 4;
+            el.style.width = size + 'px';
+            el.style.height = size + 'px';
+            simBox.appendChild(el);
+            particles.push({
+                el: el,
+                x: Math.random() * 90 + 5,
+                y: Math.random() * 40 + 50,
+                vx: (Math.random() - 0.5) * 5,
+                vy: (Math.random() - 0.5) * 5
+            });
+        }
+        while(particles.length > count) {
+            const p = particles.pop();
+            simBox.removeChild(p.el);
+        }
+    }
+
+    function updateSpeeds(T) {
+        const speedFactor = Math.sqrt(T / 300);
+        particles.forEach(p => {
+            const currentSpeed = Math.sqrt(p.vx**2 + p.vy**2);
+            p.vx = (p.vx / currentSpeed) * (3 * speedFactor);
+            p.vy = (p.vy / currentSpeed) * (3 * speedFactor);
+        });
+    }
+
+    function animate() {
+        const boxW = simBox.clientWidth;
+        const boxH = simBox.clientHeight;
+        const pTop = piston.offsetTop + 30;
+
+        particles.forEach(p => {
+            p.x += p.vx;
+            p.y += p.vy;
+
+            if(p.x <= 0 || p.x >= 100) { p.vx *= -1; createFlash(p.x, p.y); }
+            if(p.y >= 100) { p.vy *= -1; createFlash(p.x, p.y); }
+            if(p.y <= (pTop/boxH)*100) { p.vy *= -1; p.y = (pTop/boxH)*100 + 1; createFlash(p.x, p.y); }
+
+            p.el.style.left = p.x + '%';
+            p.el.style.top = p.y + '%';
+        });
+        requestAnimationFrame(animate);
+    }
+
+    function createFlash(x, y) {
+        const f = document.createElement('div');
+        f.className = 'collision-flash';
+        f.style.left = x + '%';
+        f.style.top = y + '%';
+        simBox.appendChild(f);
+        setTimeout(() => simBox.removeChild(f), 200);
+    }
+
+    function recordData() {
+        expCount++;
+        const n = nSlider.value;
+        const T = tSlider.value;
+        const P = pSlider.value;
+        const V = ((n * R * T) / P).toFixed(2);
+        const rCheck = (P * V / (n * T)).toFixed(4);
+
+        const row = `<tr>
+            <td>${expCount}</td>
+            <td>${P} atm</td>
+            <td>${V} L</td>
+            <td>${n} mol</td>
+            <td>${T} K</td>
+            <td>${rCheck}</td>
+        </tr>`;
+        document.querySelector('#dataTable tbody').insertAdjacentHTML('afterbegin', row);
+    }
+
+    function resetLab() {
+        nSlider.value = 50;
+        tSlider.value = 300;
+        pSlider.value = 1.0;
+        document.querySelector('#dataTable tbody').innerHTML = '';
+        expCount = 0;
+        update();
+    }
+
+    [nSlider, tSlider, pSlider].forEach(s => s.oninput = update);
+    update();
+    animate();
+</script>
+
+</body>
+</html>
